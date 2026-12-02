@@ -12,3 +12,4 @@ Provider Switcher for Codex is an independent utility. Provider marks identify t
 - [Gemini website mark](https://gemini.google.com/)
 - [Claude developer platform mark](https://platform.claude.com/favicon.svg)
 - [Grok API developer portal mark](https://docs.x.ai/developers/models/grok-4.7)
+- [Cursor brand guidelines and cube artwork](https://cursor.com/brand)

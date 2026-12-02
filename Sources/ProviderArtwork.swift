@@ -18,6 +18,14 @@ enum ProviderArtwork {
         case .claudeAPI: name = "Claude"
         case .grokAPI: name = "Grok"
         }
+        return loadLogo(named: name, in: bundle)
+    }
+
+    static func cursorAgentLogo(dark: Bool, in bundle: Bundle = .main) -> NSImage? {
+        loadLogo(named: dark ? "CursorDark" : "CursorLight", in: bundle)
+    }
+
+    private static func loadLogo(named name: String, in bundle: Bundle) -> NSImage? {
         guard let url = bundle.url(forResource: name, withExtension: "png") else { return nil }
         return NSImage(contentsOf: url)
     }

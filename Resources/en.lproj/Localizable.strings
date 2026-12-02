@@ -49,3 +49,7 @@
 "deepSeekKeyRequired" = "Add a key or use your existing Codex setup.";
 "deepSeekSetupRequired" = "Set a DeepSeek API key or check your existing deepseek provider configuration.";
 "bridgeMissing" = "The local API bridge is unavailable. Update ChatGPT Desktop and reinstall the switcher.";
+"cursorAgentDependenciesMissing" = "Install the optional Cursor Agent SDK dependencies using the project README.";
+"cursorAgentDetails" = "Composer 2.5 · Task delegation";
+"cursorAgentConfigure" = "Configure Cursor Agent";
+"cursorAgentKeyRequired" = "Cursor user API key required";

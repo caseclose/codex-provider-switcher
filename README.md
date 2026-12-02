@@ -23,7 +23,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/previews/en-dark.png">
-    <img src="docs/assets/previews/en-light.png" alt="Nine provider options with the DeepSeek API key setup visible." width="340">
+    <img src="docs/assets/previews/en-light.png" alt="The switcher showing Cursor Agent between Kimi Coding Plan and GLM API." width="340">
   </picture>
 </p>
 
@@ -93,6 +93,20 @@ timeout_ms = 10000
 
 If macOS prompts for Keychain access when switching, approve the lookup for the key you just saved. DeepSeek requests go to its official API and are billed by DeepSeek. The app bundles a Codex model catalog for `deepseek-flash` and supplies it only to the DeepSeek launch. The switcher uses a desktop CLI-path override and the bundled Codex executable, so desktop updates may affect compatibility.
 
+## Delegate tasks to Cursor Agent
+
+Cursor Agent is optional and works with the selected Codex model provider. Delegated tasks run on Composer 2.5 through the official Cursor SDK. Their usage follows the connected Cursor account's plan. Codex's own turns use the selected model provider as usual.
+
+Install the local dependencies once with Node.js 22.13 or later:
+
+```bash
+npm install --prefix "$HOME/Library/Application Support/Codex Provider Switcher/Cursor Agent" \
+  --ignore-scripts --no-save --no-package-lock \
+  @cursor/sdk@1.5.3 @modelcontextprotocol/sdk@1.32.2 zod@4.6.7
+```
+
+Select the **Cursor Agent** row in the switcher to save a Cursor user API key with CLI and SDK access. Check the circle on the right and confirm the ChatGPT restart. In a new local Codex chat, ask for example, “Use Cursor Agent to review this diff.” Codex can pass the relevant context and receive analysis or proposed code. Codex applies any proposed changes through its own tools. The key stays in macOS Keychain.
+
 ## Build
 
 On macOS with Xcode Command Line Tools installed, run:
@@ -105,9 +119,11 @@ The build downloads provider artwork from the official sources and writes the si
 
 ## 中文说明
 
-从 macOS 菜单栏打开切换器，可选 **OpenAI**、**DeepSeek**、**ZCode / GLM Coding Plan**、**Kimi Coding Plan**、**GLM API** 或 **Kimi API**。切换后新建一个本地 Codex 会话。
+从 macOS 菜单栏打开切换器，可选 **OpenAI**、**DeepSeek**、**ZCode / GLM Coding Plan**、**Kimi Coding Plan**、**GLM API**、**Kimi API**、**Gemini API**、**Claude API** 或 **Grok API**。切换后新建一个本地 Codex 会话。
 
-首次使用第三方 API 或套餐时，点击「设置 API Key」并保存到 macOS 钥匙串。GLM 和 Kimi 还需要选择密钥所属地区。已有可用的 `deepseek` 配置时，可以直接切换。Gemini 与 Claude 通过本机桥接调用官方 API，Grok 直连官方 Responses API。
+首次使用第三方 API 或套餐时，点击「设置 API Key」，用 `⌘V` 粘贴并保存到 macOS 钥匙串。GLM 和 Kimi 还需要选择密钥所属地区。已有可用的 `deepseek` 配置时，可以直接切换。Gemini 与 Claude 通过本机桥接调用官方 API，Grok 直连官方 Responses API。
+
+安装上方的 SDK 依赖后，点击主面板的 **Cursor Agent** 卡片，保存有 CLI 和 SDK 权限的 Cursor 用户 API Key。勾选卡片右侧的圆圈并确认重启。在新建的本地 Codex 对话里可以说「用 Cursor Agent 帮我审查这个 diff」。委托任务按 Cursor 账户用量结算，主对话仍使用当前模型提供商。Cursor 根据 Codex 传入的上下文返回建议，文件修改由 Codex 执行。
 
 ## License
 

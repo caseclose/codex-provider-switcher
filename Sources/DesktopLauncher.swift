@@ -25,33 +25,45 @@ final class DesktopLauncher {
         return provider(for: app)
     }
 
+    var runningCursorAgent: Bool {
+        guard let app = runningApps.first else { return false }
+        return storedLaunch(for: app)?["cursorAgent"] as? Bool == true
+    }
+
+    private func storedLaunch(for app: NSRunningApplication) -> [String: Any]? {
+        guard let launch = preferences.dictionary(forKey: "ProviderLaunch"),
+              launch["pid"] as? Int == Int(app.processIdentifier),
+              let date = launch["date"] as? Double,
+              let launchedAt = app.launchDate?.timeIntervalSince1970,
+              abs(date - launchedAt) < 0.1 else { return nil }
+        return launch
+    }
+
     private func provider(for app: NSRunningApplication) -> ProviderSelection {
-        guard let launchedAt = app.launchDate?.timeIntervalSince1970 else { return .openAI }
-        let pid = Int(app.processIdentifier)
-        if let launch = preferences.dictionary(forKey: "ProviderLaunch"),
-           launch["pid"] as? Int == pid,
-           let date = launch["date"] as? Double, abs(date - launchedAt) < 0.1,
+        if let launch = storedLaunch(for: app),
            let provider = (launch["provider"] as? String).flatMap(Provider.init(rawValue:)),
            let region = (launch["region"] as? String).flatMap(ProviderRegion.init(rawValue:)) {
             return ProviderSelection(provider: provider, region: region)
         }
-        if preferences.integer(forKey: "DeepSeekPID") == pid,
+        if let launchedAt = app.launchDate?.timeIntervalSince1970,
+           preferences.integer(forKey: "DeepSeekPID") == Int(app.processIdentifier),
            abs(preferences.double(forKey: "DeepSeekLaunchDate") - launchedAt) < 0.1 {
             return ProviderSelection(provider: .deepSeek)
         }
         return .openAI
     }
 
-    func open(_ selection: ProviderSelection, restart: Bool = false) async throws {
+    func open(_ selection: ProviderSelection, cursorAgentEnabled: Bool, restart: Bool = false) async throws {
         guard Bundle(url: appURL)?.bundleIdentifier == bundleIdentifier else {
             throw SwitchError.appMissing(appURL.path)
         }
-        let environment = try await launchEnvironment(for: selection)
+        let environment = try await launchEnvironment(for: selection, cursorAgentEnabled: cursorAgentEnabled)
 
         let apps = runningApps
         guard apps.count <= 1 else { throw SwitchError.multipleInstances }
         if let existing = apps.first {
-            if provider(for: existing) == selection && !restart {
+            let cursorAgentActive = storedLaunch(for: existing)?["cursorAgent"] as? Bool ?? false
+            if provider(for: existing) == selection && cursorAgentActive == cursorAgentEnabled && !restart {
                 existing.activate()
                 return
             }
@@ -71,7 +83,8 @@ final class DesktopLauncher {
         if environment != nil, let date = app.launchDate {
             preferences.set([
                 "pid": Int(app.processIdentifier), "date": date.timeIntervalSince1970,
-                "provider": selection.provider.rawValue, "region": selection.region.rawValue
+                "provider": selection.provider.rawValue, "region": selection.region.rawValue,
+                "cursorAgent": cursorAgentEnabled
             ], forKey: "ProviderLaunch")
         } else {
             preferences.removeObject(forKey: "ProviderLaunch")
@@ -80,12 +93,14 @@ final class DesktopLauncher {
         preferences.removeObject(forKey: "DeepSeekLaunchDate")
     }
 
-    private func launchEnvironment(for selection: ProviderSelection) async throws -> [String: String]? {
+    private func launchEnvironment(for selection: ProviderSelection, cursorAgentEnabled: Bool) async throws -> [String: String]? {
         let provider = selection.provider
-        guard let model = provider.model else { return nil }
-        let catalog = providerCLI.deletingLastPathComponent().appendingPathComponent("\(model)-models.json")
+        let model = provider.model
+        guard model != nil || cursorAgentEnabled else { return nil }
+        let bundleResources = providerCLI.deletingLastPathComponent()
         let files = FileManager.default
-        guard files.isExecutableFile(atPath: providerCLI.path), files.isReadableFile(atPath: catalog.path) else {
+        guard files.isExecutableFile(atPath: providerCLI.path) else { throw SwitchError.launcherMissing }
+        if let model, !files.isReadableFile(atPath: bundleResources.appendingPathComponent("\(model)-models.json").path) {
             throw SwitchError.launcherMissing
         }
         let runtime = appURL.appendingPathComponent("Contents/Resources/codex-cli")
@@ -93,22 +108,37 @@ final class DesktopLauncher {
         guard binaries.contains(where: { files.isExecutableFile(atPath: runtime.appendingPathComponent($0).path) }) else {
             throw SwitchError.bundledCLIMissing
         }
-        if provider.requiresBridge {
+        if provider.requiresBridge || cursorAgentEnabled {
             let resources = runtime.deletingLastPathComponent()
             let nodePaths = ["node", "cua_node/bin/node"]
-            let bridge = providerCLI.deletingLastPathComponent().appendingPathComponent("responses-bridge.mjs")
-            guard nodePaths.contains(where: { files.isExecutableFile(atPath: resources.appendingPathComponent($0).path) }),
-                  files.isReadableFile(atPath: bridge.path) else {
+            guard nodePaths.contains(where: { files.isExecutableFile(atPath: resources.appendingPathComponent($0).path) }) else {
                 throw SwitchError.bridgeMissing
             }
+        }
+        if provider.requiresBridge, !files.isReadableFile(atPath: bundleResources.appendingPathComponent("responses-bridge.mjs").path) {
+            throw SwitchError.bridgeMissing
         }
 
         var environment = [
             "CODEX_CLI_PATH": providerCLI.path,
             "CODEX_SWITCHER_DESKTOP_APP": appURL.path,
-            "CODEX_SWITCHER_PROVIDER": provider.rawValue,
-            "CODEX_SWITCHER_MODEL": model
+            "CODEX_SWITCHER_PROVIDER": provider.rawValue
         ]
+        environment["CODEX_SWITCHER_MODEL"] = model
+        if cursorAgentEnabled {
+            guard try ProviderKeychain.contains(AppSettings.cursorAgentKeychainService) else {
+                throw SwitchError.keyMissing("Cursor Agent")
+            }
+            let dependencies = AppSettings.cursorAgentDependencies
+            let modules = ["@cursor/sdk", "@modelcontextprotocol/sdk", "zod"]
+            guard files.isReadableFile(atPath: bundleResources.appendingPathComponent("cursor-agent-mcp.mjs").path),
+                  modules.allSatisfy({ files.isReadableFile(atPath: dependencies.appendingPathComponent("node_modules/\($0)/package.json").path) }) else {
+                throw SwitchError.cursorAgentDependenciesMissing
+            }
+            environment["CODEX_SWITCHER_CURSOR_AGENT_DEPS"] = dependencies.path
+            environment["CODEX_SWITCHER_CURSOR_AGENT_SERVICE"] = AppSettings.cursorAgentKeychainService
+            environment["CODEX_SWITCHER_CURSOR_AGENT_ACCOUNT"] = ProviderKeychain.account
+        }
         if let baseURL = selection.baseURL, let service = selection.keychainService {
             guard try ProviderKeychain.contains(service) else {
                 guard provider == .deepSeek else { throw SwitchError.keyMissing(selection.title) }
@@ -143,7 +173,7 @@ final class DesktopLauncher {
 
 enum SwitchError: LocalizedError {
     case appMissing(String), launcherMissing, bundledCLIMissing, bridgeMissing, keyMissing(String), deepSeekSetupRequired
-    case multipleInstances, quitRejected, quitTimedOut
+    case multipleInstances, quitRejected, quitTimedOut, cursorAgentDependenciesMissing
 
     var errorDescription: String? {
         switch self {
@@ -151,6 +181,7 @@ enum SwitchError: LocalizedError {
         case .launcherMissing: L10n.text("launcherMissing")
         case .bundledCLIMissing: L10n.text("cliMissing")
         case .bridgeMissing: L10n.text("bridgeMissing")
+        case .cursorAgentDependenciesMissing: L10n.text("cursorAgentDependenciesMissing")
         case .keyMissing(let title): L10n.text("missingKey", title)
         case .deepSeekSetupRequired: L10n.text("deepSeekSetupRequired")
         case .multipleInstances: L10n.text("multipleInstances")

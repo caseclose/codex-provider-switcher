@@ -75,8 +75,15 @@ final class AppSettings: ObservableObject {
         .flatMap(AppAppearance.init(rawValue:)) ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: L10n.appearancePreference) }
     }
+    var cursorAgentEnabled = UserDefaults.standard.bool(forKey: "CursorAgentEnabled") {
+        didSet { UserDefaults.standard.set(cursorAgentEnabled, forKey: "CursorAgentEnabled") }
+    }
     @Published private(set) var update: UpdateStatus = .idle
 
+    static let cursorAgentKeychainService = "com.caseclose.codex-provider-switcher.cursor-agent"
+    static let cursorAgentGuide = URL(string: "https://docs.grok.com/build/agents-window/sdk/typescript#authentication")!
+    static let cursorAgentDependencies = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Codex Provider Switcher/Cursor Agent", isDirectory: true)
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     static let issueURL = URL(string: "https://github.com/caseclose/codex-provider-switcher/issues/new")!
     private static let releaseURL = URL(string: "https://github.com/caseclose/codex-provider-switcher/releases/latest")!

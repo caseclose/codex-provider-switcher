@@ -12,7 +12,6 @@ if [ ! -x "$codex" ]; then
 fi
 resources=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 provider=${CODEX_SWITCHER_PROVIDER:?Missing provider ID}
-model=${CODEX_SWITCHER_MODEL:?Missing model ID}
 
 toml_string() {
     local value=$1
@@ -24,12 +23,16 @@ toml_string() {
     printf '"%s"' "$value"
 }
 
-launch_config=(
-    -c "model_provider=$(toml_string "$provider")"
-    -c "model=$(toml_string "$model")"
-    -c "model_catalog_json=$(toml_string "$resources/$model-models.json")"
-)
-if [[ $provider != deepseek ]]; then
+launch_config=()
+if [[ $provider != openai ]]; then
+    model=${CODEX_SWITCHER_MODEL:?Missing model ID}
+    launch_config+=(
+        -c "model_provider=$(toml_string "$provider")"
+        -c "model=$(toml_string "$model")"
+        -c "model_catalog_json=$(toml_string "$resources/$model-models.json")"
+    )
+fi
+if [[ $provider != openai && $provider != deepseek ]]; then
     [[ $provider =~ ^switcher_[a-z_]+$ ]] || exit 1
     base_url=$(toml_string "${CODEX_SWITCHER_BASE_URL:?Missing provider endpoint}")
     service=$(toml_string "${CODEX_SWITCHER_KEYCHAIN_SERVICE:?Missing Keychain service}")
@@ -51,12 +54,23 @@ if [[ $provider != deepseek ]]; then
     fi
 fi
 
+node="$app/Contents/Resources/node"
+if [ ! -x "$node" ]; then
+    node="$app/Contents/Resources/cua_node/bin/node"
+fi
+if [[ -n ${CODEX_SWITCHER_CURSOR_AGENT_DEPS:-} ]]; then
+    command=$(toml_string "$node")
+    server=$(toml_string "$resources/cursor-agent-mcp.mjs")
+    deps=$(toml_string "$CODEX_SWITCHER_CURSOR_AGENT_DEPS")
+    service=$(toml_string "${CODEX_SWITCHER_CURSOR_AGENT_SERVICE:?Missing Cursor Agent Keychain service}")
+    account=$(toml_string "${CODEX_SWITCHER_CURSOR_AGENT_ACCOUNT:?Missing Cursor Agent Keychain account}")
+    launch_config+=(
+        -c "mcp_servers.switcher_cursor_agent = {command = $command, args = [$server, $deps, $service, $account], default_tools_approval_mode = \"prompt\", tool_timeout_sec = 300}"
+    )
+fi
+
 case "$provider" in
     switcher_gemini_api|switcher_claude_api)
-        node="$app/Contents/Resources/node"
-        if [ ! -x "$node" ]; then
-            node="$app/Contents/Resources/cua_node/bin/node"
-        fi
         if [ ! -x "$node" ]; then
             printf '%s\n' 'The runtime for the local Responses bridge was not found.' >&2
             exit 1

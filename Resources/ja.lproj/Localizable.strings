@@ -49,3 +49,7 @@
 "deepSeekKeyRequired" = "キーを追加するか、既存の Codex 設定を使います。";
 "deepSeekSetupRequired" = "DeepSeek の API キーを設定するか、Codex の既存の deepseek 設定を確認してください。";
 "bridgeMissing" = "ローカル API ブリッジを利用できません。ChatGPT Desktop を更新し、切り替えアプリを再インストールしてください。";
+"cursorAgentDependenciesMissing" = "プロジェクトの README に従って、Cursor Agent の SDK 依存関係をインストールしてください。";
+"cursorAgentDetails" = "Composer 2.5 · タスクの委任";
+"cursorAgentConfigure" = "Cursor Agent を設定";
+"cursorAgentKeyRequired" = "Cursor ユーザー API キーが必要です";

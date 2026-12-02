@@ -17,6 +17,12 @@ enum ProviderKeychain {
         return true
     }
 
+    static func saveDraft(_ draft: String, for service: String) throws {
+        let key = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.contains(where: \.isWhitespace) else { throw InvalidKey() }
+        try save(key, for: service)
+    }
+
     static func save(_ key: String, for service: String) throws {
         let match = query(for: service)
         let data = [kSecValueData as String: Data(key.utf8)]
@@ -32,6 +38,10 @@ enum ProviderKeychain {
     private static func check(_ status: OSStatus) throws {
         guard status == errSecSuccess else { throw KeychainError(status: status) }
     }
+}
+
+private struct InvalidKey: LocalizedError {
+    var errorDescription: String? { L10n.text("invalidKey") }
 }
 
 private struct KeychainError: LocalizedError {

@@ -49,3 +49,7 @@
 "deepSeekKeyRequired" = "可添加密钥，或使用已有 Codex 配置。";
 "deepSeekSetupRequired" = "请设置 DeepSeek API Key，或检查 Codex 中已有的 deepseek 配置。";
 "bridgeMissing" = "本地 API 桥接不可用。请更新 ChatGPT Desktop 并重新安装切换器。";
+"cursorAgentDependenciesMissing" = "请按项目 README 安装 Cursor Agent 所需的 SDK 依赖。";
+"cursorAgentDetails" = "Composer 2.5 · 任务委托";
+"cursorAgentConfigure" = "配置 Cursor Agent";
+"cursorAgentKeyRequired" = "需要 Cursor 用户 API Key";

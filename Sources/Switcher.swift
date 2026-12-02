@@ -15,6 +15,17 @@ enum ProviderPanelPosition {
 
 private final class ProviderWindow: NSPanel {
     override var canBecomeKey: Bool { true }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // This accessory panel has no Edit menu to dispatch the paste command.
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+           event.charactersIgnoringModifiers?.lowercased() == "v",
+           let editor = firstResponder as? NSTextView, editor.isFieldEditor, editor.isEditable {
+            editor.paste(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 @MainActor
@@ -81,6 +92,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func refresh() {
         panel.current = launcher.runningProvider
+        panel.cursorAgentActive = launcher.runningCursorAgent
         let selection = panel.current ?? .openAI
         let label = L10n.text(panel.current == nil ? "defaultProvider" : "currentProvider", selection.title)
         let dark = status.button?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -100,7 +112,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         refresh()
-        panel.prepareToOpen()
+        panel.prepareToOpen(cursorAgentEnabled: settings.cursorAgentEnabled)
         guard layoutPanel() else { return }
         window.makeKeyAndOrderFront(nil)
     }
@@ -118,6 +130,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func closePanel() {
         guard window.isVisible else { return }
         window.orderOut(nil)
+        panel.showingSettings = false
         panel.cancelKeyEdit()
     }
 
@@ -141,7 +154,9 @@ final class Switcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func layoutPanel(anchor: NSRect, visibleFrame: NSRect) -> Bool {
-        let size = host.sizeThatFits(in: NSSize(width: ProviderPanel.width, height: max(900, visibleFrame.height)))
+        let availableHeight = min(anchor.minY, visibleFrame.maxY) - visibleFrame.minY
+        guard availableHeight > 0 else { return false }
+        let size = host.sizeThatFits(in: NSSize(width: ProviderPanel.width, height: availableHeight))
         let frame = ProviderPanelPosition.frame(anchor: anchor, visibleFrame: visibleFrame, contentSize: size)
         guard frame.height > 0 else { return false }
         window.setFrame(frame, display: true)
@@ -150,6 +165,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func confirmSelection() {
         guard panel.canConfirm else { return }
+        let cursorAgentEnabled = panel.cursorAgentEnabled
         let selection = panel.selected
         let restart = panel.keyChangedForCurrentSelection
         panel.error = nil
@@ -161,7 +177,8 @@ final class Switcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 refresh()
             }
             do {
-                try await launcher.open(selection, restart: restart)
+                try await launcher.open(selection, cursorAgentEnabled: cursorAgentEnabled, restart: restart)
+                settings.cursorAgentEnabled = cursorAgentEnabled
                 panel.didLaunch()
                 closePanel()
             } catch {
